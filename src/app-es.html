@@ -478,6 +478,22 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   body.focus #p-play.on{grid-template-areas:"top top" "meter meter" "felt bar" "felt coach" "felt stat"}
   body.focus #p-play .felt2{min-height:calc(100vh - 135px);min-height:calc(100dvh - 135px)}
 }
+
+/* ===== Reglas, rendición, puntos débiles / Rules, surrender, weak spots ===== */
+.setrow{flex-wrap:wrap}
+.row.acts{flex-wrap:wrap}
+.row.acts .btn{flex:1 1 28%}
+.cc.cRh{background:#7b4bb0}
+.cc.cRs{background:repeating-linear-gradient(135deg,#7b4bb0 0 6px,#a9862f 6px 12px)}
+.cc.cRp{background:repeating-linear-gradient(135deg,#7b4bb0 0 6px,#3b6fb3 6px 12px)}
+.weak{display:flex;flex-direction:column;gap:6px}
+.wk{display:grid;grid-template-columns:110px 1fr 74px;align-items:center;gap:8px;font-size:13px}
+.wk .bt i.good{background:var(--good)} .wk .bt i.mid{background:var(--brass)} .wk .bt i.bad{background:var(--bad)}
+.wk small{color:var(--muted)}
+ul.wcells{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.linkish{appearance:none;background:none;border:0;padding:0;color:var(--brass);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.dbtns .btn.rec,.pbtns .btn.rec{box-shadow:0 0 0 2px var(--good);border-color:var(--good)}
+.rulesbox p{margin:0}
 </style>
 </head>
 <body>
@@ -696,15 +712,22 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   <div class="sheet" id="g-sheet" hidden>
     <div class="sheetbox" role="dialog" aria-modal="true" aria-labelledby="g-sheet-h">
       <div class="sheethead"><h2 id="g-sheet-h">Ajustes de la mesa</h2><button class="btn primary" id="g-close">Listo</button></div>
-      <div class="seg" id="g-modeseg"><button data-m="shoe">Shoe · 6 mazos</button><button data-m="single">Single deck</button></div>
+      <div class="setrow"><span>Mazos</span><div class="seg sm" id="g-deckseg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="6">6</button><button data-v="8">8</button></div></div>
+      <div class="setrow"><span>Con 17 suave, el crupier</span><div class="seg sm" id="g-h17seg"><button data-v="0">Se planta</button><button data-v="1">Pide</button></div></div>
+      <div class="setrow"><span>Rendición</span><div class="seg sm" id="g-surseg"><button data-v="0">No</button><button data-v="1">Sí</button></div></div>
+      <div class="setrow"><span>Doblar con</span><div class="seg sm" id="g-dblseg"><button data-v="any">Cualquier mano</button><button data-v="911">Solo 9–11</button></div></div>
+      <div class="setrow"><span>Doblar tras dividir</span><div class="seg sm" id="g-dasseg"><button data-v="1">Sí</button><button data-v="0">No</button></div></div>
+      <p class="note">Al cambiar los mazos se ponen las reglas típicas de esa mesa; después puedes ajustarlas. Pregunta en tu casino si el crupier pide con 17 suave: suele estar escrito en el paño.</p>
       <p class="note" id="g-rules"></p>
       <div class="setrow"><span>Otros jugadores</span><div class="seg sm" id="g-othseg"><button data-o="0">0</button><button data-o="1">1</button><button data-o="2">2</button><button data-o="3">3</button></div></div>
       <div class="setrow"><span>Velocidad</span><div class="seg sm" id="g-speedseg"><button data-s="normal">Normal</button><button data-s="rapida">Rápida</button><button data-s="casino">Casino</button></div></div>
-      <p class="note" id="g-locknote" hidden>El tipo de mesa, los jugadores y el idioma se cambian entre manos.</p>
+      <p class="note" id="g-locknote" hidden>Las reglas, los jugadores y el idioma se cambian entre manos.</p>
       <label class="switch" for="g-teach"><span>Modo enseñanza<small>Te dice qué apostar y qué jugar en cada momento, y por qué.</small></span><input type="checkbox" id="g-teach"></label>
       <label class="switch" for="g-ask"><span>Pedirme el conteo antes de apostar<small>Antes de cada mano escribes tu conteo real y la app te dice si acertaste.</small></span><input type="checkbox" id="g-ask"></label>
       <label class="switch" for="g-show"><span>Mostrar conteo real<small>Úsalo para revisarte. En el casino lo llevas en la cabeza.</small></span><input type="checkbox" id="g-show"></label>
       <div class="setrow lang"><span>Idioma</span><div class="seg sm lang" role="group" aria-label="Idioma"><button data-l="en" aria-pressed="false">EN</button><button data-l="es" aria-pressed="true">ES</button></div></div>
+      <label class="switch" for="g-snd"><span>Sonidos<small>Cartas, fichas y resultados, como en una mesa real.</small></span><input type="checkbox" id="g-snd"></label>
+      <label class="switch" for="g-vib"><span>Vibración<small>En celulares compatibles.</small></span><input type="checkbox" id="g-vib"></label>
       <button class="btn" id="g-reset">Reiniciar fichas y estadísticas</button>
       <p class="note" style="text-align:center">Entrenador de Blackjack · © 2026 Andres Guanipa. Todos los derechos reservados.</p>
     </div>
@@ -713,6 +736,182 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   <footer class="credit">© 2026 <b>Andres Guanipa</b>. Todos los derechos reservados.</footer>
 </div>
 
+<script>
+/* Blackjack Trainer engine: rules, basic strategy, count deviations, weak-spot stats, sounds.
+   Shared by the Play table and the Chart tab so they can never disagree. */
+(function(){
+  var BJ={};
+  // ---- Rules ----
+  BJ.defaults=function(decks){
+    return decks===1? {decks:1,h17:false,sur:false,dbl:'911',das:false} : {decks:decks,h17:false,sur:false,dbl:'any',das:true};
+  };
+  BJ.rules=function(c){
+    c=c||{}; var decks=[1,2,6,8].indexOf(c.decks)>=0?c.decks:6;
+    return {decks:decks,h17:!!c.h17,sur:!!c.sur,dblAny:c.dbl!=='911',das:c.das!==false,
+      pen:decks===1?1:decks===2?0.65:0.75, step:decks<=2?4:2, ins:decks===1?2:3};
+  };
+  // ---- Basic strategy codes ----
+  // H hit, S stand, D double (else hit), Ds double (else stand), P split,
+  // Rh surrender (else hit), Rs surrender (else stand), Rp surrender (else split)
+  function hard(t,d,R){
+    var few=R.decks<=2, sd=R.decks===1, c;
+    if(R.sur){
+      var s=false;
+      if(t===16) s = d===10||d===11||(R.decks>=4&&d===9)||(R.decks===2&&R.h17&&d===9);
+      else if(t===15) s = d===10||(R.h17&&d===11);
+      else if(t===17&&R.h17&&d===11) return 'Rs';
+      if(s) return 'Rh';
+    }
+    if(t>=17) c='S';
+    else if(t>=13) c=d<=6?'S':'H';
+    else if(t===12) c=(d>=4&&d<=6)?'S':'H';
+    else if(t===11) c=(d===11&&R.decks>=4&&!R.h17)?'H':'D';
+    else if(t===10) c=d<=9?'D':'H';
+    else if(t===9) c=((d>=3&&d<=6)||(few&&d===2))?'D':'H';
+    else if(t===8) c=(sd&&(d===5||d===6))?'D':'H';
+    else c='H';
+    if(c==='D'&&!R.dblAny&&(t<9||t>11)) c='H';
+    return c;
+  }
+  function soft(t,d,R){
+    var sd=R.decks===1, c;
+    if(t>=20) c='S';
+    else if(t===19) c=(d===6&&(R.h17||sd))?'Ds':'S';
+    else if(t===18){
+      if(d>=3&&d<=6) c='Ds';
+      else if(d===2) c=R.h17?'Ds':'S';
+      else if(d<=8) c='S';
+      else if(d===11) c=(sd&&!R.h17)?'S':'H';
+      else c='H';
+    }
+    else if(t===17) c=((d>=3&&d<=6)||(sd&&d===2))?'D':'H';
+    else if(t>=15) c=(d>=4&&d<=6)?'D':'H';
+    else c=((d>=5&&d<=6)||(sd&&d===4))?'D':'H';
+    if(!R.dblAny){ if(c==='D') c='H'; if(c==='Ds') c='S'; }
+    return c;
+  }
+  function pair(v,d,R){
+    var few=R.decks<=2;
+    if(v===1) return 'P';
+    if(v===8) return (R.sur&&R.h17&&R.decks>=4&&d===11)?'Rp':'P';
+    if(v===10) return 'S';
+    if(v===5) return hard(10,d,R);
+    var p=false;
+    if(v===9) p=(d>=2&&d<=6)||d===8||d===9;
+    else if(v===7){ p=d<=7||(few&&R.das&&d===8); if(!p&&R.sur&&R.decks===1&&d===10) return 'Rh'; }
+    else if(v===6) p=(R.das||few)? d<=6 : (d>=3&&d<=6);
+    else if(v===4) p=R.das&&(d===5||d===6);
+    else if(v===3) p=R.das? (d<=7||(few&&d===8)) : (d>=4&&d<=7);
+    else if(v===2) p=R.das? d<=7 : (d>=3&&d<=7);
+    return p?'P':hard(v*2,d,R);
+  }
+  BJ.basic=function(kind,x,d,R){ return kind==='hard'?hard(x,d,R):kind==='soft'?soft(x,d,R):pair(x,d,R); };
+  // ---- Count deviations (Illustrious 18 + Fab 4), Hi-Lo true count, floored ----
+  // op 'ge': do act when TC >= n ; op 'le': do act when TC <= n
+  BJ.devs=function(R){
+    var L=[
+      {k:'h16-10',act:'S',op:'ge',n:0},{k:'h16-9',act:'S',op:'ge',n:5},{k:'h15-10',act:'S',op:'ge',n:4},
+      {k:'h12-2',act:'S',op:'ge',n:3},{k:'h12-3',act:'S',op:'ge',n:2},
+      {k:'h12-4',act:'H',op:'le',n:-1},{k:'h12-5',act:'H',op:'le',n:-3},{k:'h12-6',act:'H',op:'le',n:-2},
+      {k:'h13-2',act:'H',op:'le',n:-2},{k:'h13-3',act:'H',op:'le',n:-3},
+      {k:'h10-10',act:'D',op:'ge',n:4},{k:'h10-11',act:'D',op:'ge',n:4},{k:'h9-7',act:'D',op:'ge',n:3},
+      {k:'p10-5',act:'P',op:'ge',n:5},{k:'p10-6',act:'P',op:'ge',n:4}
+    ];
+    if(hard(11,11,R)==='H') L.push({k:'h11-11',act:'D',op:'ge',n:1});
+    if(hard(9,2,R)==='H') L.push({k:'h9-2',act:'D',op:'ge',n:1});
+    if(R.sur){
+      L.push({k:'h14-10',act:'R',op:'ge',n:3,sur:true});
+      L.push({k:'h15-9',act:'R',op:'ge',n:2,sur:true});
+      if(hard(15,11,R)!=='Rh') L.push({k:'h15-11',act:'R',op:'ge',n:1,sur:true});
+      L.push({k:'h15-10',act:'H',op:'le',n:-1,sur:true,noSur:true});
+    }
+    L.push({k:'ins',act:'I',op:'ge',n:R.ins});
+    return L;
+  };
+  BJ.devMap=function(R){ var m={}; BJ.devs(R).forEach(function(x){ if(x.k!=='ins') (m[x.k]=m[x.k]||[]).push(x); }); return m; };
+  function hits(dv,tc){ return dv.op==='ge'? tc>=dv.n : tc<=dv.n; }
+  BJ.hits=hits;
+  // ---- Decide a play for real cards ----
+  // cards: [{r}], d: upcard 2..11, o: {canD,canP,canR}
+  function cval(r){ if(r==='A') return 1; if(r==='J'||r==='Q'||r==='K') return 10; return parseInt(r,10); }
+  function tot(c){ var s=0,a=false; c.forEach(function(x){ s+=cval(x.r); if(x.r==='A') a=true; }); var soft=a&&s+10<=21; return {t:soft?s+10:s,soft:soft}; }
+  BJ.handKind=function(cards,canP){
+    var o=tot(cards);
+    if(canP&&cards.length===2&&cval(cards[0].r)===cval(cards[1].r)){ var v=cval(cards[0].r); return {kind:'pair',x:v,key:v===1?'pA':'p'+v}; }
+    if(o.soft&&o.t<=20) return {kind:'soft',x:o.t,key:'s'+Math.max(13,o.t)};
+    if(o.soft) return {kind:'hard',x:21,key:'h17'};
+    return {kind:'hard',x:o.t,key:o.t<=8?'h8':o.t>=17?'h17':'h'+o.t};
+  };
+  BJ.decide=function(cards,d,tc,o,R){
+    var hk=BJ.handKind(cards,o.canP), code=BJ.basic(hk.kind,hk.x,d,R), dm=BJ.devMap(R)[hk.key+'-'+d]||[];
+    var res={code:code,kind:hk.kind,x:hk.x,key:hk.key,dev:null};
+    // surrender first
+    if(o.canR){
+      for(var i=0;i<dm.length;i++){ var v=dm[i]; if(v.sur&&!v.noSur&&hits(v,tc)){ res.a='R'; res.dev=v; return res; } }
+      if(code.charAt(0)==='R'){
+        var keep=dm.filter(function(v){ return v.noSur&&hits(v,tc); })[0];
+        if(keep){ res.a=keep.act; res.dev=keep; return res; }
+        res.a='R'; return res;
+      }
+    }
+    for(var j=0;j<dm.length;j++){
+      var w=dm[j]; if(w.sur) continue;
+      if(!hits(w,tc)) continue;
+      if(w.act==='D'&&!o.canD) continue;
+      if(w.act==='P'&&!o.canP) continue;
+      res.a=w.act; res.dev=w; return res;
+    }
+    var c=code;
+    if(c==='Rh') c='H'; else if(c==='Rs') c='S'; else if(c==='Rp') c='P';
+    if(c==='Ds') c=o.canD?'D':'S';
+    if(c==='D'&&!o.canD) c='H';
+    if(c==='P'&&!o.canP){ var t=tot(cards); c=BJ.basic(t.soft?'soft':'hard',t.t,d,R); if(c.charAt(0)==='R') c=c==='Rs'?'S':'H'; if(c==='Ds') c=o.canD?'D':'S'; if(c==='D'&&!o.canD) c='H'; }
+    res.a=c; return res;
+  };
+  BJ.current=BJ.rules({decks:6});
+  BJ.setCurrent=function(cfg){ BJ.current=BJ.rules(cfg); BJ.cfg=cfg; try{ window.dispatchEvent(new Event('bj-rules')); }catch(e){} };
+
+  // ---- Weak-spot statistics ----
+  var WK='bj-weak';
+  function wload(){ try{ var o=JSON.parse(localStorage.getItem(WK)||'{}'); if(o&&o.cat&&o.cells) return o; }catch(e){} return {cat:{},cells:{}}; }
+  var W=wload();
+  BJ.weak={
+    record:function(cats,cell,ok){
+      (Array.isArray(cats)?cats:[cats]).forEach(function(c){ var x=W.cat[c]||(W.cat[c]={ok:0,tot:0}); x.tot++; if(ok) x.ok++; });
+      if(cell){ var y=W.cells[cell]||(W.cells[cell]={miss:0,tot:0}); y.tot++; if(!ok) y.miss++; }
+      try{ localStorage.setItem(WK,JSON.stringify(W)); }catch(e){}
+    },
+    data:function(){ return W; },
+    reset:function(){ W={cat:{},cells:{}}; try{ localStorage.removeItem(WK); }catch(e){} }
+  };
+
+  // ---- Sounds (synthesized, no files) ----
+  var AC=null, last={};
+  function ac(){ if(!AC){ var C=window.AudioContext||window.webkitAudioContext; if(!C) return null; try{ AC=new C(); }catch(e){ return null; } } if(AC.state==='suspended') AC.resume(); return AC; }
+  function tone(f,dur,type,vol,when){ var a=ac(); if(!a) return; var t0=a.currentTime+(when||0), o=a.createOscillator(), g=a.createGain(); o.type=type||'sine'; o.frequency.setValueAtTime(f,t0); g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol||0.15,t0+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur); o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0+dur+0.02); }
+  function noise(dur,freq,vol,q){ var a=ac(); if(!a) return; var n=Math.floor(a.sampleRate*dur), buf=a.createBuffer(1,n,a.sampleRate), ch=buf.getChannelData(0); for(var i=0;i<n;i++) ch[i]=(Math.random()*2-1)*(1-i/n); var s=a.createBufferSource(); s.buffer=buf; var f=a.createBiquadFilter(); f.type='bandpass'; f.frequency.value=freq; f.Q.value=q||0.8; var g=a.createGain(); g.gain.value=vol||0.25; s.connect(f); f.connect(g); g.connect(a.destination); s.start(); }
+  BJ.sound={
+    on:false,
+    unlock:function(){ ac(); },
+    play:function(k){
+      if(!this.on) return; var now=Date.now(); if(last[k]&&now-last[k]<40) return; last[k]=now;
+      try{
+        if(k==='card') noise(0.09,2600,0.35,0.7);
+        else if(k==='flip') noise(0.07,1800,0.3,1);
+        else if(k==='chip'){ tone(2100,0.06,'triangle',0.12); tone(2600,0.05,'triangle',0.08,0.03); }
+        else if(k==='win'){ tone(660,0.12,'sine',0.14); tone(880,0.18,'sine',0.14,0.1); }
+        else if(k==='bj'){ tone(660,0.1,'sine',0.14); tone(880,0.1,'sine',0.14,0.09); tone(1175,0.22,'sine',0.14,0.18); }
+        else if(k==='lose'){ tone(220,0.22,'sine',0.14); tone(180,0.25,'sine',0.12,0.12); }
+        else if(k==='push') tone(440,0.15,'sine',0.1);
+        else if(k==='shuffle'){ for(var i=0;i<6;i++) setTimeout(function(){ noise(0.06,3000,0.25,0.6); },i*55); }
+        else if(k==='ok') tone(990,0.08,'sine',0.08);
+        else if(k==='no') tone(300,0.12,'square',0.05);
+      }catch(e){}
+    }
+  };
+  window.BJ=BJ;
+})();
+</script>
 <script>
 (function(){
   var RANKS=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
@@ -891,29 +1090,24 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   tNext();
 
   /* ===== Jugar ===== */
-  var MODES={
-    shoe:{name:'Shoe · 6 mazos',decks:6,pen:0.75,dblAny:true,das:true,ins:3,step:2,
-      rules:'6 mazos · paga 3 a 2 · el crupier se planta en 17 suave · doblas con cualquier par de cartas, también después de dividir · divides pares hasta 4 manos (los Ases divididos reciben una sola carta) · barajan al llegar a la carta de corte (75% del shoe) y queman la primera carta.'},
-    single:{name:'Single deck',decks:1,pen:1,dblAny:false,das:false,ins:2,step:4,
-      rules:'1 mazo · paga 3 a 2 · el crupier se planta en 17 suave · solo doblas con 9, 10 u 11 y no después de dividir · divides pares hasta 4 manos (los Ases divididos reciben una sola carta) · el crupier baraja según las cartas que van saliendo: solo tú, tras 3–5 manos; con 2 jugadores, tras 3–4; con 3 o 4, tras 2–3. Quema la primera carta. Como en el casino, las dos primeras cartas de los otros jugadores van boca abajo: solo las ves si se pasan, tienen blackjack o al final de la mano.'}
-  };
   var store={
     get:function(){ try{ return JSON.parse(localStorage.getItem('hilo-game')||'{}')||{}; }catch(e){ return {}; } },
     set:function(o){ try{ localStorage.setItem('hilo-game',JSON.stringify(o)); }catch(e){} }
   };
   var saved=store.get();
   function zeroStats(){ return {hands:0,net:0,betOk:0,betTot:0,playOk:0,playTot:0,cntOk:0,cntTot:0}; }
-  var S={mode:MODES[saved.mode]?saved.mode:'shoe', others:[0,1,2,3].indexOf(saved.others)>=0?saved.others:1,
+  function migrateRules(sv){ if(sv.rules&&[1,2,6,8].indexOf(sv.rules.decks)>=0) return sv.rules; return BJ.defaults(sv.mode==='single'?1:6); }
+  var S={rules:migrateRules(saved), snd:!!saved.snd, vib:saved.vib!==false, others:[0,1,2,3].indexOf(saved.others)>=0?saved.others:1,
     teach:saved.teach!==false, show:!!saved.show, ask:saved.ask!==false, speed:['normal','rapida','casino'].indexOf(saved.speed)>=0?saved.speed:'normal'};
   var SPEEDS={normal:380,rapida:230,casino:130};
-  var R=MODES[S.mode], SHOE=R.decks*52;
+  var R=BJ.rules(S.rules), SHOE=R.decks*52; BJ.setCurrent(S.rules); BJ.sound.on=S.snd;
   var START=10, fresh=saved.startV!==START;
   var g={bank:(!fresh&&typeof saved.bank==='number'&&saved.bank>=1)?saved.bank:START,
     st:(saved.st&&typeof saved.st.hands==='number')?saved.st:zeroStats(),
     shoe:[],pos:0,cut:0,rc:0,seen:[],rounds:0,dealer:[],hands:[],cur:0,others:[],hole:true,
     pending:0,lastBet:0,ins:0,before:0,phase:'bet',fb:[],result:null,hint:false,shuffleMsg:'',guess:0,asked:false};
   if(typeof g.st.cntTot!=='number'){ g.st.cntOk=0; g.st.cntTot=0; }
-  function save(){ store.set({mode:S.mode,others:S.others,teach:S.teach,show:S.show,ask:S.ask,speed:S.speed,bank:g.bank,st:g.st,startV:START}); }
+  function save(){ store.set({rules:S.rules,snd:S.snd,vib:S.vib,others:S.others,teach:S.teach,show:S.show,ask:S.ask,speed:S.speed,bank:g.bank,st:g.st,startV:START}); }
   var reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function sleep(ms){ return new Promise(function(r){ setTimeout(r, reduceMotion?0:ms); }); }
   var D=SPEEDS[S.speed];
@@ -934,9 +1128,9 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   }
   function draw(vis){
     if(g.pos>=g.shoe.length){ g.shoe=g.shoe.concat(deck()); SHOE=g.shoe.length; }
-    var c=g.shoe[g.pos++]; if(vis!==false){ g.rc+=hilo(c.r); g.seen.push(c); } return c;
+    var c=g.shoe[g.pos++]; if(vis!==false){ g.rc+=hilo(c.r); g.seen.push(c); } BJ.sound.play('card'); return c;
   }
-  function revealHole(){ g.hole=false; var c=g.dealer[1]; c._flip=true; g.rc+=hilo(c.r); g.seen.push(c); }
+  function revealHole(){ g.hole=false; BJ.sound.play('flip'); var c=g.dealer[1]; c._flip=true; g.rc+=hilo(c.r); g.seen.push(c); }
   function decksLeft(){ return Math.max(0.5, Math.round((SHOE-g.pos)/52*R.step)/R.step); }
   function tcExact(){ return g.rc/decksLeft(); }
   function tcNow(){ return Math.floor(tcExact()); }
@@ -960,61 +1154,33 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   function canSplit(h){
     return !!h && h.c.length===2 && !h.aces && cval(h.c[0].r)===cval(h.c[1].r) && g.hands.length<4 && g.bank>=h.bet;
   }
-  var NAMES={H:'Pedir',S:'Plantarse',D:'Doblar',P:'Dividir'};
+var NAMES={H:'Pedir',S:'Plantarse',D:'Doblar',P:'Dividir',R:'Rendirse'};
   function pairName(c){ var v=cval(c.r); return v===1?'Ases':v===10?'dieces':v+'s'; }
 
-  function strategy(cards,d,tc,canD,canP){
-    var up=d===11?'A':d;
-    if(canP){
-      var v=cval(cards[0].r), p=false, dev=null;
-      if(v===1||v===8) p=true;
-      else if(v===10){ if(d===5&&tc>=5) dev='Par de dieces vs 5 con conteo real +5 o más: divide.'; else if(d===6&&tc>=4) dev='Par de dieces vs 6 con conteo real +4 o más: divide.'; }
-      else if(v===9) p=(d>=2&&d<=6)||d===8||d===9;
-      else if(v===7) p=d<=7;
-      else if(v===6) p=d<=6;
-      else if(v===4) p=R.das&&(d===5||d===6);
-      else if(v===3) p=R.das? d<=7 : (d>=4&&d<=7);
-      else if(v===2) p=R.das? d<=7 : (d>=3&&d<=7);
-      if(dev) return {a:'P',why:dev,dev:true,pair:true};
-      if(p) return {a:'P',why:'Estrategia básica: par de '+pairName(cards[0])+' vs '+up+' → Dividir.',pair:true};
-    }
-    var o=total(cards), t=o.t, a=null, why=null, SDk=R.decks===1;
-    if(!o.soft){
-      if(t===16&&d===10&&tc>=0){a='S';why='16 vs 10 con conteo real 0 o más: plántate.';}
-      else if(t===16&&d===9&&tc>=5){a='S';why='16 vs 9 con conteo real +5 o más: plántate.';}
-      else if(t===15&&d===10&&tc>=4){a='S';why='15 vs 10 con conteo real +4 o más: plántate.';}
-      else if(t===12&&d===3&&tc>=2){a='S';why='12 vs 3 con conteo real +2 o más: plántate.';}
-      else if(t===12&&d===2&&tc>=3){a='S';why='12 vs 2 con conteo real +3 o más: plántate.';}
-      else if(t===12&&d===4&&tc<0){a='H';why='12 vs 4 con conteo real negativo: pide.';}
-      else if(t===12&&d===5&&tc<-2){a='H';why='12 vs 5 con conteo real −3 o menos: pide.';}
-      else if(t===12&&d===6&&tc<-1){a='H';why='12 vs 6 con conteo real −2 o menos: pide.';}
-      else if(t===13&&d===2&&tc<-1){a='H';why='13 vs 2 con conteo real −2 o menos: pide.';}
-      else if(t===13&&d===3&&tc<-2){a='H';why='13 vs 3 con conteo real −3 o menos: pide.';}
-      else if(!SDk&&canD&&t===11&&d===11&&tc>=1){a='D';why='11 vs A con conteo real +1 o más: dobla.';}
-      else if(canD&&t===10&&d===10&&tc>=4){a='D';why='10 vs 10 con conteo real +4 o más: dobla.';}
-      else if(canD&&t===10&&d===11&&tc>=4){a='D';why='10 vs A con conteo real +4 o más: dobla.';}
-      else if(!SDk&&canD&&t===9&&d===2&&tc>=1){a='D';why='9 vs 2 con conteo real +1 o más: dobla.';}
-      else if(canD&&t===9&&d===7&&tc>=3){a='D';why='9 vs 7 con conteo real +3 o más: dobla.';}
-      if(a) return {a:a,why:why,dev:true};
-      if(t>=17) a='S';
-      else if(t>=13) a=d<=6?'S':'H';
-      else if(t===12) a=(d>=4&&d<=6)?'S':'H';
-      else if(t===11) a=(d<=10||SDk)?'D':'H';
-      else if(t===10) a=d<=9?'D':'H';
-      else if(t===9) a=((d>=3&&d<=6)||(SDk&&d===2))?'D':'H';
-      else a='H';
-      if(a==='D'&&!canD) a='H';
-      return {a:a,why:'Estrategia básica: '+t+' duro vs '+up+' → '+NAMES[a]+'.'};
-    }
-    if(t>=19) a='S';
-    else if(t===18) a=(d>=3&&d<=6)?'D':((d<=8||(SDk&&d===11))?'S':'H');
-    else if(t===17) a=(d>=3&&d<=6)?'D':'H';
-    else if(t>=15) a=(d>=4&&d<=6)?'D':'H';
-    else a=(d>=5&&d<=6)?'D':'H';
-    if(a==='D'&&!canD) a=(t===18)?'S':'H';
-    return {a:a,why:'Estrategia básica: '+t+' suave vs '+up+' → '+NAMES[a]+'.'};
+  function decksWord(n){ return n===1?'1 mazo':n+' mazos'; }
+  function ruleName(){ return decksWord(R.decks)+' · '+(R.h17?'H17':'S17')+(R.sur?' · R':''); }
+  function rulesText(){
+    var p=[decksWord(R.decks),'paga 3 a 2',R.h17?'el crupier pide con 17 suave':'el crupier se planta en 17 suave',
+      (R.dblAny?'doblas con cualquier par de cartas':'solo doblas con 9, 10 u 11')+(R.das?', también después de dividir':' y no después de dividir'),
+      R.sur?'puedes rendirte con tus dos primeras cartas (recuperas la mitad)':'sin rendición',
+      'divides pares hasta 4 manos (los Ases divididos reciben una sola carta)',
+      R.decks===1?'el crupier baraja según las cartas que van saliendo: solo tú, tras 3–5 manos; con 2 jugadores, tras 3–4; con 3 o 4, tras 2–3':'barajan al llegar a la carta de corte ('+Math.round(R.pen*100)+'% de las cartas)',
+      'queman la primera carta'];
+    var t=p.join(' · ')+'.';
+    if(R.decks<=2) t+=' Como en el casino, las dos primeras cartas de los otros jugadores van boca abajo: solo las ves si se pasan, tienen blackjack o al final de la mano.';
+    return t;
   }
-  function recFor(h){ return strategy(h.c,upVal(),tcNow(),canDouble(h),canSplit(h)); }
+  function print17(){ return R.h17?'El crupier pide con 17 suave':'El crupier se planta en todos los 17'; }
+  var VERB={H:'pide',S:'plántate',D:'dobla',P:'divide',R:'ríndete'};
+  function devHand(k){ var p=k.split('-'), h=p[0], u=+p[1], up=u===11?'A':u, lab=h.charAt(0)==='p'?(h==='p10'?'par de dieces':'par de '+h.slice(1)):h.slice(1); return lab+' vs '+up; }
+  function devWhy(v){ var cond=(v.op==='le'&&v.n===-1)?'con conteo real negativo':'con conteo real '+sign(v.n)+(v.op==='ge'?' o más':' o menos'); return devHand(v.k)+' '+cond+': '+VERB[v.act]+'.'; }
+  function strategy(cards,d,tc,canD,canP,canR){
+    var r=BJ.decide(cards,d,tc,{canD:!!canD,canP:!!canP,canR:!!canR},R), up=d===11?'A':d, lab;
+    if(r.kind==='pair') lab='par de '+pairName(cards[0]); else if(r.kind==='soft') lab=r.x+' suave'; else lab=total(cards).t+' duro';
+    return {a:r.a,key:r.key,kind:r.kind,dev:!!r.dev,pair:r.kind==='pair'&&r.a==='P',why:r.dev?devWhy(r.dev):'Estrategia básica: '+lab+' vs '+up+' → '+NAMES[r.a]+'.'};
+  }
+  function canSurrender(h){ return R.sur&&!!h&&h.c.length===2&&g.hands.length===1&&!h.split; }
+  function recFor(h){ return strategy(h.c,upVal(),tcNow(),canDouble(h),canSplit(h),canSurrender(h)); }
 
   /* --- Textos del entrenador --- */
   function esc(s){ return String(s).replace(/[&<>]/g,function(x){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[x]; }); }
@@ -1042,6 +1208,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   // Plain-language reason for a basic-strategy play (no count). kind: hard|soft|pair, t: total, v: pair card value (1=A), d: upcard 2..11
   function explainBS(kind,t,v,d,code){
     var up=d===11?'A':d;
+    if(code==='R'||code.charAt(0)==='R') return 'Con '+t+' contra un '+up+' vas a perder más de la mitad de las veces aunque juegues bien. Rendirte te devuelve la mitad de la apuesta: a la larga pierdes menos.';
     if(kind==='pair'&&v===9&&code==='S') return d===7?'Tu 18 ya le gana al 17 que lo más probable hace el crupier con un 7. No dividas: plántate.':'Contra un '+up+' el crupier es fuerte: es mejor quedarte con 18 que arriesgar dos manos que empiezan con 9.';
     if(code==='D'||code==='Ds') return kind==='soft'?'El crupier muestra un '+up+', una carta débil, y con una mano suave no te puedes pasar con una carta. Doblar aprovecha que el crupier se pasa seguido.':'Con '+t+' contra un '+up+' tienes ventaja: si te llega un 10 o una figura quedas muy fuerte. Doblar te deja ganar el doble justo cuando más te conviene.';
     if(kind==='soft') return code==='H'?'Tu mano es suave (el As puede valer 1), así que pedir no te puede pasar de 21. Un '+t+' suave no alcanza contra un '+up+'.':'Un '+t+' suave ya es buena mano contra un '+up+'.';
@@ -1053,6 +1220,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   function playReason(rec,h,d){
     var cards=h.c, o=total(cards), t=o.t, up=d===11?'A':d;
     var pair=cards.length===2&&cval(cards[0].r)===cval(cards[1].r), v=cval(cards[0].r);
+    if(rec.a==='R') return explainBS(o.soft?'soft':'hard',t,v,d,'R')+(rec.dev?' '+rec.why:'');
     if(rec.a==='P'){
       if(rec.dev) return rec.why+' Con tantas cartas altas por salir, cada mano que empieza con un 10 tiene muy buenas probabilidades contra un crupier débil.';
       if(v===1) return 'Dos Ases juntos son un 12 suave débil. Separados, cada uno puede convertirse en 21 con un 10. Siempre se dividen.';
@@ -1080,7 +1248,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
     var k=chartKey(h); if(!k||typeof window.__openChart!=='function') return '';
     return '<button class="chartlink" data-k="'+k+'" data-u="'+upVal()+'">'+(window.__chartLabel||'Ver en la tabla')+' →</button>';
   }
-  $('g-coach').addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('.chartlink'); if(b&&window.__openChart) window.__openChart(S.mode,b.dataset.k,+b.dataset.u); });
+  $('g-coach').addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('.chartlink'); if(b&&window.__openChart) window.__openChart(null,b.dataset.k,+b.dataset.u); });
 
   /* --- Render --- */
   function mk(label,cls,fn,dis,key){
@@ -1111,7 +1279,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
     $('g-bank').textContent=fmt(g.bank);
     $('g-tc').style.display=(S.show&&g.phase!=='ask')?'':'none';
     $('g-tcv').textContent=sign(tcNow());
-    $('g-modepill').textContent=R.name;
+    $('g-modepill').textContent=ruleName(); var ps=document.querySelector('.print small'); if(ps) ps.textContent=print17();
     var m=$('g-meter');
     if(R.decks===1){
       var rr=sdr(), dots='';
@@ -1187,7 +1355,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
       c.innerHTML='<div class="coachbox"><h4>Resumen del mazo</h4><div class="ch">Precisión '+pct(ok,tot)+'</div>'+rows+errs+'<p class="note">Al barajar, el conteo vuelve a 0.</p></div>'; c.style.display=''; return;
     }
     if(g.phase==='ask'){
-      html='<div class="ch">¿Cuál es tu conteo real?</div><p>Suma las cartas que has visto desde que barajaron y divide entre los mazos que quedan ('+(R.decks===1?'en cuartos: 0,75 o 0,5':'en medios: 4,5 · 4 · 3,5…')+'). Redondea hacia abajo.</p>';
+      html='<div class="ch">¿Cuál es tu conteo real?</div><p>Suma las cartas que has visto desde que barajaron y divide entre los mazos que quedan ('+(R.step===4?'en cuartos: 0,75 o 0,5':'en medios: 4,5 · 4 · 3,5…')+'). Redondea hacia abajo.</p>';
       c.innerHTML='<div class="coachbox"><h4>Tu turno de contar</h4>'+html+'</div>'+fb; c.style.display=''; return;
     }
     if(T){
@@ -1264,6 +1432,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
       r3.appendChild(mk('Plantarse',T&&rec.a==='S'?'rec':'',function(){ act('S'); },false,'S'));
       r3.appendChild(mk('Doblar',T&&rec.a==='D'?'rec':'',function(){ act('D'); },!canDouble(h),'D'));
       if(canSplit(h)) r3.appendChild(mk('Dividir',T&&rec.a==='P'?'rec':'',function(){ act('P'); },false,'P'));
+      if(canSurrender(h)) r3.appendChild(mk('Rendirse',T&&rec.a==='R'?'rec':'',function(){ act('R'); },false,'R'));
       b.appendChild(r3);
     } else if(g.phase==='done'){
       var r=g.result;
@@ -1285,7 +1454,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   var WINW='Ganas', LOSEW='Pierdes', PUSHW='Empate';
   function upd(){ renderTop(); renderTable(); }
   function refresh(){ renderTop(); renderTable(); renderBar(); renderCoach(); renderBanner(); renderSheet(); save(); if(typeof syncPlaying==='function') syncPlaying(); }
-  function vib(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+  function vib(p){ if(!S.vib) return; try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
 
   function wrong(t){ g.fb.push({ok:false,t:t}); if(g.ss) g.ss.errs.push(t); }
 
@@ -1296,7 +1465,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   }
   function confirmCount(){
     if(g.phase!=='ask') return;
-    var tc=tcNow(), ex=tcExact(); g.st.cntTot++; g.ss.cntTot++; g.asked=true;
+    var tc=tcNow(), ex=tcExact(); g.st.cntTot++; g.ss.cntTot++; g.asked=true; BJ.weak.record('count',null,g.guess===tc); BJ.sound.play(g.guess===tc?'ok':'no');
     if(g.guess===tc){ g.st.cntOk++; g.ss.cntOk++; g.fb.push({ok:true,t:'Conteo correcto: '+sign(tc)+'.'}); }
     else {
       var close=(g.guess===Math.round(ex)||g.guess===Math.ceil(ex));
@@ -1306,12 +1475,13 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   }
 
   /* --- Flujo de la mano --- */
-  function addChip(u){ if(g.phase!=='bet'||g.pending+u>g.bank) return; g.pending+=u; vib(8); refresh(); }
+  function addChip(u){ if(g.phase!=='bet'||g.pending+u>g.bank) return; g.pending+=u; vib(8); BJ.sound.play('chip'); refresh(); }
   function clearBet(){ g.pending=0; refresh(); }
   async function deal(){
     if(g.phase!=='bet'||!g.pending) return;
     var u=g.pending, tc=tcNow(), rb=recBet(tc);
     g.result=null; g.hint=false; g.st.betTot++; g.ss.betTot++;
+    BJ.weak.record('bet',null,u===rb);
     if(u===rb){ g.st.betOk++; g.ss.betOk++; g.fb.push({ok:true,t:'Apuesta correcta: conteo real '+sign(tc)+' → '+rb+'.'}); }
     else wrong('Apostaste '+u+'; con conteo real '+sign(tc)+' tocaba '+rb+'.');
     g.before=g.bank; g.lastBet=u; g.pending=0; g.bank-=u; g.rounds++; g.ins=0; g.hole=true;
@@ -1319,7 +1489,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
     g.dealer=[]; g.others=[]; for(var i=0;i<S.others;i++) g.others.push([]);
     g.phase='deal'; refresh();
     for(var r=0;r<2;r++){
-      for(var k=0;k<g.others.length;k++){ if(R.decks===1){ var oc=draw(false); oc._down=true; g.others[k].push(oc); } else g.others[k].push(draw()); upd(); await sleep(D); }
+      for(var k=0;k<g.others.length;k++){ if(R.decks<=2){ var oc=draw(false); oc._down=true; g.others[k].push(oc); } else g.others[k].push(draw()); upd(); await sleep(D); }
       g.hands[0].c.push(draw()); upd(); await sleep(D);
       g.dealer.push(draw(r===0)); upd(); await sleep(D);
     }
@@ -1327,7 +1497,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   }
   async function insurance(take){
     if(g.phase!=='ins') return;
-    var tc=tcNow(), right=tc>=R.ins; g.st.playTot++; g.ss.playTot++;
+    var tc=tcNow(), right=tc>=R.ins; g.st.playTot++; g.ss.playTot++; BJ.weak.record('ins',null,take===right);
     if(take===right){ g.st.playOk++; g.ss.playOk++; g.fb.push({ok:true,t:take?'Bien tomado el seguro (conteo real '+sign(tc)+').':'Bien sin seguro: solo conviene desde +'+R.ins+'.'}); }
     else wrong(take?'El seguro solo conviene con conteo real +'+R.ins+' o más; era '+sign(tc)+'.':'Con conteo real '+sign(tc)+' convenía tomar el seguro.');
     if(take){ var cost=Math.min(g.bank,g.hands[0].bet/2); g.bank-=cost; g.ins=cost; }
@@ -1356,13 +1526,15 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   }
   async function act(a){
     if(g.phase!=='play') return;
-    var h=cur(), canD=canDouble(h), canP=canSplit(h);
-    if(a==='D'&&!canD) return; if(a==='P'&&!canP) return;
-    var rec=strategy(h.c,upVal(),tcNow(),canD,canP); g.st.playTot++; g.ss.playTot++;
+    var h=cur(), canD=canDouble(h), canP=canSplit(h), canR=canSurrender(h);
+    if(a==='D'&&!canD) return; if(a==='P'&&!canP) return; if(a==='R'&&!canR) return;
+    var rec=strategy(h.c,upVal(),tcNow(),canD,canP,canR), dUp=upVal();
+    (function(){ var cats=[rec.dev?'dev':(rec.kind==='pair'?'pair':rec.kind)]; if(rec.a==='D'||a==='D') cats.push('double'); if(rec.a==='P'||a==='P') cats.push('split'); if(rec.a==='R'||a==='R') cats.push('sur'); BJ.weak.record(cats,rec.dev?null:rec.key+'-'+dUp,a===rec.a); })(); g.st.playTot++; g.ss.playTot++;
     var pre=g.hands.length>1?'Mano '+(g.cur+1)+': ':'';
     if(a===rec.a){ g.st.playOk++; g.ss.playOk++; g.fb.push({ok:true,t:pre+NAMES[a]+', bien jugado.'+(rec.dev?' Cambio por conteo: '+rec.why:'')}); }
     else wrong(pre+'Elegiste '+NAMES[a]+'; lo correcto era '+NAMES[rec.a]+'. '+rec.why);
     g.hint=false; g.phase='deal'; refresh();
+    if(a==='R'){ h.sur=true; g.bank+=h.bet/2; h.done=true; g.cur=g.hands.length; return dealerPlay(false); }
     if(a==='P'){
       g.bank-=h.bet; var aces=h.c[0].r==='A';
       var nh={c:[h.c.pop()],bet:h.bet,dbl:false,split:true,aces:aces,done:false};
@@ -1395,16 +1567,18 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
     }
     return dealerPlay(false);
   }
+  function dealerHits(){ var o=total(g.dealer); return o.t<17||(R.h17&&o.t===17&&o.soft); }
   async function dealerPlay(paidBJ){
     g.phase='deal'; revealHole(); upd(); await sleep(D*1.3);
-    var mine=!paidBJ&&g.hands.some(function(h){ return total(h.c).t<=21; });
+    var mine=!paidBJ&&g.hands.some(function(h){ return !h.sur&&total(h.c).t<=21; });
     var alive=mine||g.others.some(function(h){ return total(h).t<=21; });
-    if(alive){ while(total(g.dealer).t<17){ g.dealer.push(draw()); upd(); await sleep(D*1.3); } }
+    if(alive){ while(dealerHits()){ g.dealer.push(draw()); upd(); await sleep(D*1.3); } }
     if(revealAllOthers()){ upd(); await sleep(D); }
     if(paidBJ) return end('bj','Te pagan 3 a 2.');
     var d=total(g.dealer).t, lines=[];
     g.hands.forEach(function(h,i){
       var p=total(h.c).t, tx;
+      if(h.sur){ lines.push('Te rendiste y recuperas la mitad'); return; }
       if(p>21) tx='te pasaste con '+p;
       else if(d>21){ g.bank+=h.bet*2; tx='ganas, el crupier se pasa con '+d; }
       else if(p>d){ g.bank+=h.bet*2; tx='ganas, '+p+' contra '+d; }
@@ -1416,7 +1590,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   }
   function end(kind,text){
     var net=g.bank-g.before; g.st.hands++; g.st.net+=net; g.ss.hands++; g.ss.net+=net;
-    g.result={kind:kind,text:text,net:net}; g.phase='done';
+    g.result={kind:kind,text:text,net:net}; g.phase='done'; BJ.sound.play(kind==='bj'?'bj':net>0?'win':net<0?'lose':'push');
     vib(net<0?30:[10,40,10]); refresh();
   }
   function next(){
@@ -1428,16 +1602,17 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
     } else toBetPhase();
     refresh();
   }
-  function afterShuffle(){ newShoe(); g.fb=[]; g.asked=false; toBetPhase(); refresh(); }
+  function afterShuffle(){ BJ.sound.play('shuffle'); newShoe(); g.fb=[]; g.asked=false; toBetPhase(); refresh(); }
 
   /* --- Ajustes --- */
   function canConfigure(){ return g.phase==='bet'||g.phase==='ask'||g.phase==='shuffle'||g.phase==='broke'; }
   function renderSheet(){
     var lock=!canConfigure();
-    document.querySelectorAll('#g-modeseg button').forEach(function(b){ b.setAttribute('aria-pressed',b.dataset.m===S.mode?'true':'false'); b.disabled=lock; });
+    [['g-deckseg',String(S.rules.decks)],['g-h17seg',S.rules.h17?'1':'0'],['g-surseg',S.rules.sur?'1':'0'],['g-dblseg',S.rules.dbl==='911'?'911':'any'],['g-dasseg',S.rules.das===false?'0':'1']].forEach(function(x){ document.querySelectorAll('#'+x[0]+' button').forEach(function(b){ b.setAttribute('aria-pressed',b.dataset.v===x[1]?'true':'false'); b.disabled=lock; }); });
+    $('g-snd').checked=S.snd; $('g-vib').checked=S.vib;
     document.querySelectorAll('#g-othseg button').forEach(function(b){ b.setAttribute('aria-pressed',+b.dataset.o===S.others?'true':'false'); b.disabled=lock; });
     $('g-locknote').hidden=!lock;
-    $('g-rules').textContent=R.rules;
+    $('g-rules').textContent=rulesText();
     $('g-teach').checked=S.teach; $('g-show').checked=S.show; $('g-ask').checked=S.ask;
     document.querySelectorAll('#g-speedseg button').forEach(function(b){ b.setAttribute('aria-pressed',b.dataset.s===S.speed?'true':'false'); });
     document.querySelectorAll('.lang button').forEach(function(b){ b.disabled=!canConfigure(); });
@@ -1448,11 +1623,24 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
   $('g-modepill').addEventListener('click',openSheet);
   $('g-close').addEventListener('click',closeSheet);
   $('g-sheet').addEventListener('click',function(e){ if(e.target===this) closeSheet(); });
-  document.querySelectorAll('#g-modeseg button').forEach(function(b){ b.addEventListener('click',function(){
-    if(!canConfigure()||S.mode===b.dataset.m) return;
-    S.mode=b.dataset.m; R=MODES[S.mode]; newShoe(); g.pending=0; g.fb=[]; g.result=null; g.asked=false;
+  function applyRules(){
+    R=BJ.rules(S.rules); BJ.setCurrent(S.rules); newShoe(); g.pending=0; g.fb=[]; g.result=null; g.asked=false;
     if(g.bank<1) g.phase='broke'; else toBetPhase(); refresh();
-  }); });
+  }
+  function setRule(key,val){
+    if(!canConfigure()) return;
+    var r=S.rules;
+    if(key==='decks'){ var d=BJ.defaults(val); d.h17=r.h17; d.sur=r.sur; S.rules=d; }
+    else { var n={}; for(var k in r) n[k]=r[k]; n[key]=val; S.rules=n; }
+    applyRules();
+  }
+  [['g-deckseg','decks',function(v){ return +v; }],['g-h17seg','h17',function(v){ return v==='1'; }],['g-surseg','sur',function(v){ return v==='1'; }],['g-dblseg','dbl',function(v){ return v; }],['g-dasseg','das',function(v){ return v==='1'; }]].forEach(function(x){
+    document.querySelectorAll('#'+x[0]+' button').forEach(function(b){ b.addEventListener('click',function(){ setRule(x[1],x[2](b.dataset.v)); }); });
+  });
+  $('g-snd').addEventListener('change',function(){ S.snd=this.checked; BJ.sound.on=S.snd; if(S.snd){ BJ.sound.unlock(); BJ.sound.play('chip'); } save(); });
+  $('g-vib').addEventListener('change',function(){ S.vib=this.checked; if(S.vib) vib(20); save(); });
+  window.__openRules=function(){ openSheet(); };
+  window.__rulesText=rulesText;
   document.querySelectorAll('#g-othseg button').forEach(function(b){ b.addEventListener('click',function(){
     if(!canConfigure()) return; S.others=+b.dataset.o; if(R.decks===1) pickTarget(); refresh();
   }); });
@@ -1472,7 +1660,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
     if(!$('g-sheet').hidden){ if(e.key==='Escape') closeSheet(); return; }
     var tag=(e.target&&e.target.tagName)||''; if(tag==='INPUT'||tag==='SELECT') return;
     var k=e.key.toLowerCase();
-    if(g.phase==='play'){ if(k==='h') act('H'); else if(k==='s') act('S'); else if(k==='d') act('D'); else if(k==='p') act('P'); }
+    if(g.phase==='play'){ if(k==='h') act('H'); else if(k==='s') act('S'); else if(k==='d') act('D'); else if(k==='p') act('P'); else if(k==='r') act('R'); }
     else if(g.phase==='ins'){ if(k==='s') insurance(true); else if(k==='n') insurance(false); }
     else if(g.phase==='ask'){
       if(k==='arrowup'||k==='+'||k==='='){ e.preventDefault(); g.guess++; refresh(); }
@@ -1517,7 +1705,7 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
 </script>
 <script>
 (function(){
-  var LANG='es';
+  var LANG='es', BJ=window.BJ;
   var T={
     es:{
       title:'Tabla de estrategia básica',
@@ -1527,12 +1715,11 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
            '<b>¿Tienes un As que puede contar 11 sin pasarte?</b> (A-6 = 7 o 17) Busca en <b>Suaves</b>.',
            '<b>Si no,</b> suma tus cartas y busca en <b>Duras</b>. La <b>columna</b> es la carta visible del crupier. Donde se cruzan está tu jugada.'],
       ex:'Ejemplo: tienes 10 + 6 = 16 y el crupier muestra un 9. Fila "16" en Duras, columna "9": <b>P</b> = Pedir.',
-      shoe:'Shoe · 6 mazos', single:'Single deck',
-      rulesShoe:'Reglas del shoe de la app: puedes doblar con cualquier par de cartas y después de dividir.',
-      rulesSingle:'Reglas de tu mesa single deck: solo doblas con 9, 10 u 11 y no después de dividir. Por eso no hay dobles con manos suaves.',
+      rulesT:'Reglas de tu mesa', rulesBtn:'Cambiar reglas',
+      rulesNote:'La tabla se ajusta sola a estas reglas. Son las mismas de la mesa de Jugar.',
       hard:'Duras', soft:'Suaves', pairs:'Pares', you:'Tú', dealer:'Carta del crupier',
-      legend:{H:'Pedir',S:'Plantarse',D:'Doblar (si no se puede, pedir)',Ds:'Doblar (si no se puede, plantarse)',P:'Dividir'},
-      code:{H:'P',S:'Pl',D:'D',Ds:'D*',P:'Dv'},
+      legend:{H:'Pedir',S:'Plantarse',D:'Doblar (si no se puede, pedir)',Ds:'Doblar (si no se puede, plantarse)',P:'Dividir',Rh:'Rendirse (si no se puede, pedir)',Rs:'Rendirse (si no se puede, plantarse)',Rp:'Rendirse (si no se puede, dividir)'},
+      code:{H:'P',S:'Pl',D:'D',Ds:'D*',P:'Dv',Rh:'R',Rs:'R*',Rp:'R†'},
       dot:'• = el conteo puede cambiar esta jugada. Toca la celda.',
       tap:'Toca cualquier celda para ver la explicación.',
       memT:'Reglas para memorizar',
@@ -1542,31 +1729,44 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
            'Con <b>12</b>: plántate solo contra <b>4, 5 y 6</b>.',
            'Dobla <b>11</b> contra casi todo y <b>10</b> contra 2 a 9.',
            'El crupier con <b>4, 5 o 6</b> es débil: se pasa más de 40% de las veces. Con <b>7 a As</b> es fuerte.'],
-      pracT:'Practica la tabla', pracQ:'¿Qué haces?',
+      memSur:'Con rendición: ríndete con <b>16</b> contra 9, 10 o As y con <b>15</b> contra 10.',
+      pracT:'Practica la tabla', pracQ:'¿Qué haces?', pracFocus:'Practicando tus errores', pracAll:'Volver a manos al azar',
       hand:'Tienes', vs:'contra', pairOf:'par de', softW:'suave', hardW:'duro',
       ok:'¡Correcto!', no:'No. La tabla dice',
       streak:'Racha', score:'Aciertos', next:'Otra mano',
-      act:{H:'Pedir',S:'Plantarse',D:'Doblar',P:'Dividir'},
+      act:{H:'Pedir',S:'Plantarse',D:'Doblar',P:'Dividir',R:'Rendirse',I:'Tomar seguro',N:'Sin seguro'},
+      verb:{H:'pide',S:'plántate',D:'dobla',P:'divide',R:'ríndete',I:'toma el seguro'},
       bustT:'Probabilidad de que el crupier se pase',
       bustN:'Aproximado para 6 mazos, crupier se planta en 17 suave. Por eso con una mano débil (12 a 16) te plantas contra 2–6: el crupier se pasa mucho. Contra 7 a As casi nunca se pasa, así que necesitas mejorar tu mano.',
-      det:{H:'Pide carta.',S:'Plántate.',D:'Dobla tu apuesta y recibe una sola carta. Si no se puede doblar, pide.',Ds:'Dobla tu apuesta. Si no se puede doblar, plántate.',P:'Divide el par en dos manos.'},
-      devT:'Con el conteo:', devGE:'si el conteo real es', devOrMore:'o más', devOrLess:'o menos', devNeg:'negativo',
-      vsDealer:'contra', dealerShows:'el crupier muestra',
-      why:{
-        H17:'Con 17 o más, pedir te pasaría casi siempre.',
-        stiffLow:'El crupier tiene carta baja y se pasa muy seguido: no arriesgues pasarte tú.',
-        stiffHigh:'El crupier tiene carta alta y casi seguro llega a 17 o más: necesitas mejorar.',
-        low:'Ninguna carta te puede pasar: pide.',
-        dbl:'Tienes ventaja en esta mano: un 10 te deja muy fuerte. Doblar te paga el doble.',
-        softH:'Con mano suave no te puedes pasar al pedir, y esta mano todavía no alcanza.',
-        softS:'Ya es buena mano suave contra esta carta.',
-        split:'Dos manos empezando con estas cartas ganan más que jugarlas juntas.',
-        aces:'Dos Ases juntos son un 12 débil; separados, cada uno puede hacer 21.',
+      det:{H:'Pide carta.',S:'Plántate.',D:'Dobla tu apuesta y recibe una sola carta. Si no se puede doblar, pide.',Ds:'Dobla tu apuesta. Si no se puede doblar, plántate.',P:'Divide el par en dos manos.',Rh:'Ríndete: recuperas la mitad de tu apuesta. Si no se puede, pide.',Rs:'Ríndete: recuperas la mitad de tu apuesta. Si no se puede, plántate.',Rp:'Ríndete: recuperas la mitad de tu apuesta. Si no se puede, divide.'},
+      devT:'Con el conteo:', ge:'con conteo real {n} o más', le:'con conteo real {n} o menos', neg:'con conteo real negativo', otherwise:'si no,',
+      why:{aces:'Dos Ases juntos son un 12 débil; separados, cada uno puede hacer 21.',
         eights:'16 es la peor mano; dos manos que empiezan con 8 son mucho mejores.',
         tens:'20 es excelente: no rompas una mano ganadora.',
-        fives:'Dos cincos son un 10: mejor doblar o pedir que dividir.'
-      },
-      openChart:'Ver en la tabla'
+        fives:'Dos cincos son un 10: mejor doblar o pedir que dividir.',
+        split:'Dos manos empezando con estas cartas ganan más que jugarlas juntas.'},
+      devsT:'Desviaciones por conteo', devsIntro:'Son las jugadas de la tabla que cambian cuando el conteo real sube o baja. Memoriza el número de cada una: con estas pocas se gana casi todo lo que aporta jugar con el conteo.',
+      devQ1:'¿Desde qué conteo real (o más) cambias a', devQ2:'¿Con qué conteo real o menos cambias a', devQ3:'Conteo real {n}. ¿Qué haces?',
+      ins:'Seguro (el crupier muestra un As)', insBase:'Sin seguro',
+      devAll:'Ver todas las desviaciones',
+      weakT:'Tus puntos débiles', weakNone:'Todavía no hay datos. Juega en la mesa o practica aquí y verás en qué manos te equivocas más.',
+      weakCells:'Las manos que más fallas', weakMiss:'fallaste {m} de {t}', weakPractice:'Practicar mis errores', weakReset:'Borrar estadísticas',
+      cats:{hard:'Manos duras',soft:'Manos suaves',pair:'Pares',double:'Dobles',split:'Dividir',sur:'Rendición',dev:'Desviaciones',ins:'Seguro',bet:'Apuestas',count:'Conteo'},
+      sur:'Con {t} contra un {up} vas a perder más de la mitad de las veces aunque juegues bien. Rendirte te devuelve la mitad de la apuesta: a la larga pierdes menos.',
+      ex9a:'Tu 18 ya le gana al 17 que lo más probable hace el crupier con un 7. No dividas: plántate.',
+      ex9b:'Contra un {up} el crupier es fuerte: es mejor quedarte con 18 que arriesgar dos manos que empiezan con 9.',
+      exSoftD:'El crupier muestra un {up}, una carta débil, y con una mano suave no te puedes pasar con una carta. Doblar aprovecha que el crupier se pasa seguido.',
+      exHardD:'Con {t} contra un {up} tienes ventaja: si te llega un 10 o una figura quedas muy fuerte. Doblar te deja ganar el doble justo cuando más te conviene.',
+      exSoftH:'Tu mano es suave (el As puede valer 1), así que pedir no te puede pasar de 21. Un {t} suave no alcanza contra un {up}.',
+      exSoftS:'Un {t} suave ya es buena mano contra un {up}.',
+      exH17:'{t} es una mano fuerte: si pides, lo más probable es que te pases.',
+      ex92:'Con 9 contra un 2 no conviene doblar: la ventaja es mínima. Ninguna carta te puede pasar, así que pide.',
+      exNoDbl:'Con {t} ninguna carta te puede pasar, así que pide. No dobles: contra un {up} el crupier es fuerte y es probable que llegue a una buena mano.',
+      exLow:'Con {t} ninguna carta te puede pasar. Pide siempre.',
+      ex12:'Con 12 solo te pasas si te llega un 10 o una figura (unas 4 de cada 13 cartas). Contra un {up} el crupier se pasa bastante menos que contra 4, 5 o 6, así que a la larga pierdes menos pidiendo que plantándote.',
+      exStiffLow:'El crupier muestra un {up}, una carta baja: tiene que pedir y se pasa muy seguido. Deja que él corra el riesgo.',
+      exStiffHigh:'El crupier muestra un {up}, una carta alta: lo más probable es que llegue a 17 o más. Si te plantas con {t} pierdes casi seguro, así que pide aunque te puedas pasar.',
+      openChart:'Ver en la tabla', dec:','
     },
     en:{
       title:'Basic strategy chart',
@@ -1576,12 +1776,11 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
            '<b>Do you have an Ace that can count as 11 without busting?</b> (A-6 = 7 or 17) Look under <b>Soft</b>.',
            '<b>Otherwise,</b> add up your cards and look under <b>Hard</b>. The <b>column</b> is the dealer’s upcard. Where they meet is your play.'],
       ex:'Example: you have 10 + 6 = 16 and the dealer shows a 9. Row "16" under Hard, column "9": <b>H</b> = Hit.',
-      shoe:'Shoe · 6 decks', single:'Single deck',
-      rulesShoe:'The app’s shoe rules: double on any two cards and after splitting.',
-      rulesSingle:'Your single-deck table rules: double on 9, 10 or 11 only, not after splitting. That’s why there are no soft doubles.',
+      rulesT:'Your table rules', rulesBtn:'Change rules',
+      rulesNote:'The chart adjusts itself to these rules. They’re the same as the Play table.',
       hard:'Hard', soft:'Soft', pairs:'Pairs', you:'You', dealer:'Dealer upcard',
-      legend:{H:'Hit',S:'Stand',D:'Double (if not allowed, hit)',Ds:'Double (if not allowed, stand)',P:'Split'},
-      code:{H:'H',S:'S',D:'D',Ds:'D*',P:'SP'},
+      legend:{H:'Hit',S:'Stand',D:'Double (if not allowed, hit)',Ds:'Double (if not allowed, stand)',P:'Split',Rh:'Surrender (if not allowed, hit)',Rs:'Surrender (if not allowed, stand)',Rp:'Surrender (if not allowed, split)'},
+      code:{H:'H',S:'S',D:'D',Ds:'D*',P:'SP',Rh:'R',Rs:'R*',Rp:'R†'},
       dot:'• = the count can change this play. Tap the cell.',
       tap:'Tap any cell to see the explanation.',
       memT:'Rules to memorize',
@@ -1591,103 +1790,72 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
            'With <b>12</b>: stand only against <b>4, 5 and 6</b>.',
            'Double <b>11</b> against almost everything and <b>10</b> against 2 to 9.',
            'A dealer showing <b>4, 5 or 6</b> is weak: they bust over 40% of the time. <b>7 to Ace</b> is strong.'],
-      pracT:'Practice the chart', pracQ:'What do you do?',
+      memSur:'With surrender: surrender <b>16</b> against 9, 10 or Ace and <b>15</b> against 10.',
+      pracT:'Practice the chart', pracQ:'What do you do?', pracFocus:'Practicing your mistakes', pracAll:'Back to random hands',
       hand:'You have', vs:'against', pairOf:'pair of', softW:'soft', hardW:'hard',
       ok:'Correct!', no:'No. The chart says',
       streak:'Streak', score:'Correct', next:'Another hand',
-      act:{H:'Hit',S:'Stand',D:'Double',P:'Split'},
+      act:{H:'Hit',S:'Stand',D:'Double',P:'Split',R:'Surrender',I:'Take insurance',N:'No insurance'},
+      verb:{H:'hit',S:'stand',D:'double',P:'split',R:'surrender',I:'take insurance'},
       bustT:'Chance the dealer busts',
       bustN:'Approximate for 6 decks, dealer stands on soft 17. That’s why with a weak hand (12 to 16) you stand against 2–6: the dealer busts a lot. Against 7 to Ace they rarely bust, so you need to improve your hand.',
-      det:{H:'Take a card.',S:'Stand.',D:'Double your bet and take exactly one card. If doubling isn’t allowed, hit.',Ds:'Double your bet. If doubling isn’t allowed, stand.',P:'Split the pair into two hands.'},
-      devT:'With the count:', devGE:'if the true count is', devOrMore:'or more', devOrLess:'or less', devNeg:'negative',
-      vsDealer:'against', dealerShows:'the dealer shows',
-      why:{
-        H17:'With 17 or more, hitting would bust you almost every time.',
-        stiffLow:'The dealer has a low card and busts very often: don’t risk busting yourself.',
-        stiffHigh:'The dealer has a high card and will most likely reach 17 or more: you need to improve.',
-        low:'No card can bust you: hit.',
-        dbl:'You have the edge in this hand: a 10 leaves you very strong. Doubling pays twice as much.',
-        softH:'A soft hand can’t bust when you hit, and this one isn’t good enough yet.',
-        softS:'This is already a good soft hand against this card.',
-        split:'Two hands starting with these cards win more than playing them together.',
-        aces:'Two Aces together are a weak 12; split, each one can make 21.',
+      det:{H:'Take a card.',S:'Stand.',D:'Double your bet and take exactly one card. If doubling isn’t allowed, hit.',Ds:'Double your bet. If doubling isn’t allowed, stand.',P:'Split the pair into two hands.',Rh:'Surrender: you get half your bet back. If not allowed, hit.',Rs:'Surrender: you get half your bet back. If not allowed, stand.',Rp:'Surrender: you get half your bet back. If not allowed, split.'},
+      devT:'With the count:', ge:'at true count {n} or more', le:'at true count {n} or less', neg:'at a negative true count', otherwise:'otherwise,',
+      why:{aces:'Two Aces together are a weak 12; split, each one can make 21.',
         eights:'16 is the worst hand; two hands starting with an 8 are much better.',
         tens:'20 is excellent: don’t break up a winning hand.',
-        fives:'Two fives make 10: better to double or hit than to split.'
-      },
-      openChart:'See it in the chart'
+        fives:'Two fives make 10: better to double or hit than to split.',
+        split:'Two hands starting with these cards win more than playing them together.'},
+      devsT:'Count deviations', devsIntro:'These are the chart plays that change when the true count goes up or down. Memorize each number: these few deviations capture almost all of the gain from playing by the count.',
+      devQ1:'From what true count (or more) do you switch to', devQ2:'At what true count or less do you switch to', devQ3:'True count {n}. What do you do?',
+      ins:'Insurance (dealer shows an Ace)', insBase:'No insurance',
+      devAll:'See all deviations',
+      weakT:'Your weak spots', weakNone:'No data yet. Play at the table or practice here and you’ll see which hands you miss most.',
+      weakCells:'Hands you miss most', weakMiss:'missed {m} of {t}', weakPractice:'Practice my mistakes', weakReset:'Clear stats',
+      cats:{hard:'Hard hands',soft:'Soft hands',pair:'Pairs',double:'Doubles',split:'Splits',sur:'Surrender',dev:'Deviations',ins:'Insurance',bet:'Bets',count:'Count'},
+      sur:'With {t} against a {up} you’ll lose more than half the time even playing well. Surrendering gives back half your bet: in the long run you lose less.',
+      ex9a:'Your 18 already beats the 17 the dealer most likely makes with a 7. Don’t split: stand.',
+      ex9b:'Against a {up} the dealer is strong: keeping 18 beats risking two hands that start with a 9.',
+      exSoftD:'The dealer shows a {up}, a weak card, and a soft hand can’t bust with one card. Doubling takes advantage of how often the dealer busts.',
+      exHardD:'With {t} against a {up} you have the edge: a 10 or a face card leaves you very strong. Doubling lets you win twice as much right when it suits you most.',
+      exSoftH:'Your hand is soft (the Ace can count as 1), so hitting can’t take you over 21. A soft {t} isn’t enough against a {up}.',
+      exSoftS:'A soft {t} is already a good hand against a {up}.',
+      exH17:'{t} is a strong hand: if you hit, you’ll most likely bust.',
+      ex92:'With 9 against a 2, doubling isn’t worth it: the edge is tiny. No card can bust you, so just hit.',
+      exNoDbl:'With {t} no card can bust you, so hit. Don’t double: against a {up} the dealer is strong and likely to make a good hand.',
+      exLow:'With {t} no card can bust you. Always hit.',
+      ex12:'With 12 you only bust on a 10 or a face card (about 4 in 13 cards). Against a {up} the dealer busts much less than against 4, 5 or 6, so in the long run you lose less by hitting than by standing.',
+      exStiffLow:'The dealer shows a {up}, a low card: they have to hit and bust very often. Let them take the risk.',
+      exStiffHigh:'The dealer shows a {up}, a high card: they will most likely reach 17 or more. Standing on {t} almost surely loses, so hit even though you might bust.',
+      openChart:'See it in the chart', dec:'.'
     }
   }[LANG];
-
+  function F(s,o){ return s.replace(/\{(\w+)\}/g,function(_,k){ return o[k]; }); }
+  function sg(n){ return n>0?'+'+n:n<0?'−'+Math.abs(n):'0'; }
   var UPS=[2,3,4,5,6,7,8,9,10,11];
   function upName(u){ return u===11?'A':String(u); }
-  var mode='shoe';
-  // Basic strategy, same rules as the table in the Play tab.
-  function hardCode(t,d,sd){
-    if(t>=17) return 'S';
-    if(t>=13) return d<=6?'S':'H';
-    if(t===12) return (d>=4&&d<=6)?'S':'H';
-    if(t===11) return (d<=10||sd)?'D':'H';
-    if(t===10) return d<=9?'D':'H';
-    if(t===9) return ((d>=3&&d<=6)||(sd&&d===2))?'D':'H';
-    return 'H';
-  }
-  function softCode(t,d,sd){
-    var a;
-    if(t>=19) a='S';
-    else if(t===18) a=(d>=3&&d<=6)?'Ds':((d<=8||(sd&&d===11))?'S':'H');
-    else if(t===17) a=(d>=3&&d<=6)?'D':'H';
-    else if(t>=15) a=(d>=4&&d<=6)?'D':'H';
-    else a=(d>=5&&d<=6)?'D':'H';
-    if(sd){ if(a==='Ds') a='S'; if(a==='D') a='H'; }
-    return a;
-  }
-  function pairCode(v,d,sd){
-    var das=!sd, p=false;
-    if(v===1||v===8) p=true;
-    else if(v===10) return 'S';
-    else if(v===9) p=(d>=2&&d<=6)||d===8||d===9;
-    else if(v===7) p=d<=7;
-    else if(v===6) p=d<=6;
-    else if(v===5) return hardCode(10,d,sd);
-    else if(v===4) p=das&&(d===5||d===6);
-    else if(v===3) p=das? d<=7 : (d>=4&&d<=7);
-    else if(v===2) p=das? d<=7 : (d>=3&&d<=7);
-    if(p) return 'P';
-    return hardCode(v*2,d,sd);
-  }
-  // Count deviations (key: row-upcard)
-  function devs(sd){
-    var m={'h16-10':['S',0,'ge'],'h16-9':['S',5,'ge'],'h15-10':['S',4,'ge'],'h12-2':['S',3,'ge'],'h12-3':['S',2,'ge'],'h12-4':['H',0,'neg'],'h12-5':['H',-3,'le'],'h12-6':['H',-2,'le'],'h13-2':['H',-2,'le'],'h13-3':['H',-3,'le'],
-      'h10-10':['D',4,'ge'],'h10-11':['D',4,'ge'],'h9-7':['D',3,'ge'],'p10-5':['P',5,'ge'],'p10-6':['P',4,'ge']};
-    if(!sd){ m['h11-11']=['D',1,'ge']; m['h9-2']=['D',1,'ge']; }
-    return m;
-  }
+  function Rc(){ return BJ.current; }
   var ROWS={
     hard:[{k:'h8',l:'5–8',t:8},{k:'h9',l:'9',t:9},{k:'h10',l:'10',t:10},{k:'h11',l:'11',t:11},{k:'h12',l:'12',t:12},{k:'h13',l:'13',t:13},{k:'h14',l:'14',t:14},{k:'h15',l:'15',t:15},{k:'h16',l:'16',t:16},{k:'h17',l:'17+',t:17}],
     soft:[{k:'s13',l:'A,2',t:13},{k:'s14',l:'A,3',t:14},{k:'s15',l:'A,4',t:15},{k:'s16',l:'A,5',t:16},{k:'s17',l:'A,6',t:17},{k:'s18',l:'A,7',t:18},{k:'s19',l:'A,8',t:19},{k:'s20',l:'A,9',t:20}],
     pairs:[{k:'p2',l:'2,2',v:2},{k:'p3',l:'3,3',v:3},{k:'p4',l:'4,4',v:4},{k:'p5',l:'5,5',v:5},{k:'p6',l:'6,6',v:6},{k:'p7',l:'7,7',v:7},{k:'p8',l:'8,8',v:8},{k:'p9',l:'9,9',v:9},{k:'p10',l:'10,10',v:10},{k:'pA',l:'A,A',v:1}]
   };
-  function codeFor(kind,row,d){
-    var sd=mode==='single';
-    if(kind==='hard') return hardCode(row.t,d,sd);
-    if(kind==='soft') return softCode(row.t,d,sd);
-    return pairCode(row.v,d,sd);
-  }
+  function codeFor(kind,row,d){ return kind==='pairs'?BJ.basic('pair',row.v,d,Rc()):BJ.basic(kind,row.t,d,Rc()); }
   function findRow(key){ var r=null,kind=null; ['hard','soft','pairs'].forEach(function(k){ ROWS[k].forEach(function(x){ if(x.k===key){ r=x; kind=k; } }); }); return {row:r,kind:kind}; }
-  // Plain-language reason for a basic-strategy play (no count). kind: hard|soft|pair, t: total, v: pair card value (1=A), d: upcard 2..11
   function explainBS(kind,t,v,d,code){
-    var up=d===11?'A':d;
-    if(kind==='pair'&&v===9&&code==='S') return d===7?'Tu 18 ya le gana al 17 que lo más probable hace el crupier con un 7. No dividas: plántate.':'Contra un '+up+' el crupier es fuerte: es mejor quedarte con 18 que arriesgar dos manos que empiezan con 9.';
-    if(code==='D'||code==='Ds') return kind==='soft'?'El crupier muestra un '+up+', una carta débil, y con una mano suave no te puedes pasar con una carta. Doblar aprovecha que el crupier se pasa seguido.':'Con '+t+' contra un '+up+' tienes ventaja: si te llega un 10 o una figura quedas muy fuerte. Doblar te deja ganar el doble justo cuando más te conviene.';
-    if(kind==='soft') return code==='H'?'Tu mano es suave (el As puede valer 1), así que pedir no te puede pasar de 21. Un '+t+' suave no alcanza contra un '+up+'.':'Un '+t+' suave ya es buena mano contra un '+up+'.';
-    if(t>=17) return t+' es una mano fuerte: si pides, lo más probable es que te pases.';
-    if(t<=11){ if(t>=9&&code==='H') return (t===9&&d===2)?'Con 9 contra un 2 no conviene doblar: la ventaja es mínima. Ninguna carta te puede pasar, así que pide.':'Con '+t+' ninguna carta te puede pasar, así que pide. No dobles: contra un '+up+' el crupier es fuerte y es probable que llegue a una buena mano.'; return 'Con '+t+' ninguna carta te puede pasar. Pide siempre.'; }
-    if(code==='H'&&t===12&&(d===2||d===3)) return 'Con 12 solo te pasas si te llega un 10 o una figura (unas 4 de cada 13 cartas). Contra un '+up+' el crupier se pasa bastante menos que contra 4, 5 o 6, así que a la larga pierdes menos pidiendo que plantándote.';
-    return code==='S'?'El crupier muestra un '+up+', una carta baja: tiene que pedir y se pasa muy seguido. Deja que él corra el riesgo.':'El crupier muestra un '+up+', una carta alta: lo más probable es que llegue a 17 o más. Si te plantas con '+t+' pierdes casi seguro, así que pide aunque te puedas pasar.';
+    var up=upName(d), o={t:t,up:up};
+    if(code.charAt(0)==='R') return F(T.sur,o);
+    if(kind==='pair'&&v===9&&code==='S') return d===7?T.ex9a:F(T.ex9b,o);
+    if(code==='D'||code==='Ds') return F(kind==='soft'?T.exSoftD:T.exHardD,o);
+    if(kind==='soft') return F(code==='H'?T.exSoftH:T.exSoftS,o);
+    if(t>=17) return F(T.exH17,o);
+    if(t<=11){ if(t>=9&&code==='H') return (t===9&&d===2)?T.ex92:F(T.exNoDbl,o); return F(T.exLow,o); }
+    if(code==='H'&&t===12&&(d===2||d===3)) return F(T.ex12,o);
+    return F(code==='S'?T.exStiffLow:T.exStiffHigh,o);
   }
   function reasonFor(kind,row,d,c){
     var W=T.why;
+    if(c.charAt(0)==='R') return explainBS(kind==='pairs'?'pair':kind,kind==='pairs'?row.v*2:row.t,row.v||0,d,c);
     if(kind==='pairs'){
       if(row.v===1) return W.aces; if(row.v===8) return W.eights; if(row.v===10) return W.tens; if(row.v===5) return W.fives;
       if(c==='P') return W.split;
@@ -1695,96 +1863,171 @@ body.focus .wrap{padding:8px 12px 0;gap:8px}
     }
     return explainBS(kind,row.t,0,d,c);
   }
-
   function handText(kind,row){
-    if(kind==='pairs') return T.pairOf+' '+row.l.split(',')[0]+(row.v===1?'':'');
+    if(kind==='pairs') return T.pairOf+' '+row.l.split(',')[0];
     if(kind==='soft') return row.l+' ('+(LANG==='es'?row.t+' '+T.softW:T.softW+' '+row.t)+')';
     return (LANG==='es'?row.l+' '+T.hardW:T.hardW+' '+row.l);
   }
-  function devText(dv){
-    var n=dv[1], cond=dv[2]==='ge'?(T.devGE+' '+(n>0?'+':'')+n+' '+T.devOrMore):dv[2]==='neg'?(T.devGE+' '+T.devNeg):(T.devGE+' '+(n>0?'+':'')+String(n).replace('-','−')+' '+T.devOrLess);
-    return '<b>'+T.devT+'</b> '+T.act[dv[0]==='P'?'P':dv[0]]+' '+cond+'.';
+  function cellLabel(key){ var p=key.split('-'), f=findRow(p[0]); if(!f.row) return key; return T[f.kind]+' '+f.row.l+' '+T.vs+' '+upName(+p[1]); }
+  function condText(dv){ if(dv.op==='le'&&dv.n===-1) return T.neg; return F(dv.op==='ge'?T.ge:T.le,{n:sg(dv.n)}); }
+  function baseAct(dv){
+    if(dv.k==='ins') return 'N';
+    var p=dv.k.split('-'), f=findRow(p[0]), c=codeFor(f.kind,f.row,+p[1]);
+    if(c.charAt(0)==='R') return 'R'; if(c==='Ds') return 'D'; return c;
   }
+  function devLabel(dv){ if(dv.k==='ins') return T.ins; var p=dv.k.split('-'), f=findRow(p[0]); return (f.kind==='pairs'?T.pairOf+' '+f.row.l.split(',')[0]:f.row.l)+' vs '+upName(+p[1]); }
+  function devRule(dv){ var a=dv.act; return '<b>'+devLabel(dv)+'</b>: '+T.verb[a]+' '+condText(dv)+'; '+T.otherwise+' '+T.act[baseAct(dv)].toLowerCase()+'.'; }
 
   var root, sel=null;
-  function el(h){ var d=document.createElement('div'); d.innerHTML=h; return d.firstElementChild; }
   function buildTable(kind){
-    var dv=devs(mode==='single');
+    var dm=BJ.devMap(Rc());
     var h='<div class="ctable-wrap"><table class="ctable"><caption>'+T[kind]+'</caption><thead><tr><th class="corner">'+T.you+'</th>';
     UPS.forEach(function(u){ h+='<th>'+upName(u)+'</th>'; }); h+='</tr></thead><tbody>';
     ROWS[kind].forEach(function(r){
       h+='<tr><th scope="row">'+r.l+'</th>';
       UPS.forEach(function(u){
-        var c=codeFor(kind,r,u), key=r.k+'-'+u, has=!!dv[key];
+        var c=codeFor(kind,r,u), has=!!dm[r.k+'-'+u];
         h+='<td class="cc c'+c+(has?' dev':'')+'" data-k="'+r.k+'" data-u="'+u+'" tabindex="0" role="button" aria-label="'+r.l+' vs '+upName(u)+': '+T.legend[c]+'">'+T.code[c]+'</td>';
       });
       h+='</tr>';
     });
     return h+'</tbody></table></div>';
   }
+  function used(){ var s={}; ['hard','soft','pairs'].forEach(function(k){ ROWS[k].forEach(function(r){ UPS.forEach(function(u){ s[codeFor(k,r,u)]=1; }); }); }); return s; }
   function render(){
     var bust=[['2',35.3],['3',37.6],['4',40.3],['5',42.9],['6',42.1],['7',26.0],['8',23.9],['9',23.3],['10',21.3],['A',11.7]];
-    var leg=['H','S','D','Ds','P'].filter(function(c){ return !(mode==='single'&&c==='Ds'); }).map(function(c){ return '<span class="lg"><i class="cc c'+c+'">'+T.code[c]+'</i>'+T.legend[c]+'</span>'; }).join('');
+    var u=used(), leg=['H','S','D','Ds','P','Rh','Rs','Rp'].filter(function(c){ return u[c]; }).map(function(c){ return '<span class="lg"><i class="cc c'+c+'">'+T.code[c]+'</i>'+T.legend[c]+'</span>'; }).join('');
+    var rt=(window.__rulesText?window.__rulesText():'');
     root.innerHTML=
       '<h2>'+T.title+'</h2><p>'+T.intro+'</p>'+
       '<div class="box"><h3>'+T.howT+'</h3><ol>'+T.how.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ol><p class="note">'+T.ex+'</p></div>'+
-      '<div class="seg" id="c-modeseg"><button data-m="shoe" aria-pressed="'+(mode==='shoe')+'">'+T.shoe+'</button><button data-m="single" aria-pressed="'+(mode==='single')+'">'+T.single+'</button></div>'+
-      '<p class="note">'+(mode==='shoe'?T.rulesShoe:T.rulesSingle)+'</p>'+
+      '<div class="box rulesbox"><h3>'+T.rulesT+'</h3><p>'+rt+'</p><p class="note">'+T.rulesNote+'</p><button class="btn" id="c-rules">'+T.rulesBtn+'</button></div>'+
       '<div class="legend">'+leg+'</div><p class="note">'+T.dot+' '+T.tap+'</p>'+
       '<div class="charts">'+buildTable('hard')+buildTable('soft')+buildTable('pairs')+'</div>'+
       '<div class="cdetail" id="c-detail" aria-live="polite"></div>'+
-      '<div class="box"><h3>'+T.memT+'</h3><ul class="mem">'+T.mem.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul></div>'+
+      '<div class="box" id="c-weak"></div>'+
+      '<div class="box"><h3>'+T.memT+'</h3><ul class="mem">'+T.mem.concat(Rc().sur?[T.memSur]:[]).map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul></div>'+
       '<div class="box" id="c-prac"></div>'+
-      '<div class="box"><h3>'+T.bustT+'</h3><div class="bust">'+bust.map(function(b){ var hi=b[1]>=35; return '<div class="bb"><span class="bl">'+b[0]+'</span><div class="bt"><i class="'+(hi?'weak':'')+'" style="width:'+(b[1]/45*100)+'%"></i></div><span class="bv">'+String(b[1]).replace('.',LANG==='es'?',':'.')+'%</span></div>'; }).join('')+'</div><p class="note">'+T.bustN+'</p></div>';
-    root.querySelectorAll('#c-modeseg button').forEach(function(b){ b.addEventListener('click',function(){ mode=b.dataset.m; var s=sel; render(); if(s) select(s.k,s.u,false); }); });
+      '<div class="box" id="c-dev"></div>'+
+      '<div class="box"><h3>'+T.bustT+'</h3><div class="bust">'+bust.map(function(b){ var hi=b[1]>=35; return '<div class="bb"><span class="bl">'+b[0]+'</span><div class="bt"><i class="'+(hi?'weak':'')+'" style="width:'+(b[1]/45*100)+'%"></i></div><span class="bv">'+String(b[1]).replace('.',T.dec)+'%</span></div>'; }).join('')+'</div><p class="note">'+T.bustN+'</p></div>';
+    var rb=root.querySelector('#c-rules'); if(rb) rb.addEventListener('click',function(){ if(window.__openRules) window.__openRules(); });
     root.querySelectorAll('td.cc').forEach(function(td){
       td.addEventListener('click',function(){ select(td.dataset.k,+td.dataset.u,false); });
       td.addEventListener('keydown',function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(td.dataset.k,+td.dataset.u,false); } });
     });
-    pracNew();
+    renderWeak(); pracNew(); devNew();
+    if(sel) select(sel.k,sel.u,false);
   }
   function select(k,u,scroll){
     sel={k:k,u:u};
-    root.querySelectorAll('td.cc.hl,th.hlc,tr.hlr').forEach(function(x){ x.classList.remove('hl','hlc','hlr'); });
+    root.querySelectorAll('td.cc.hl,tr.hlr').forEach(function(x){ x.classList.remove('hl','hlr'); });
     var td=root.querySelector('td.cc[data-k="'+k+'"][data-u="'+u+'"]'); if(!td) return;
     td.classList.add('hl'); td.parentNode.classList.add('hlr');
-    var f=findRow(k), c=codeFor(f.kind,f.row,u), dv=devs(mode==='single')[k+'-'+u];
+    var f=findRow(k), c=codeFor(f.kind,f.row,u), dvs=BJ.devMap(Rc())[k+'-'+u]||[];
     var d=root.querySelector('#c-detail');
-    d.innerHTML='<div class="coachbox"><h4>'+T[f.kind]+' · '+T.dealer+' '+upName(u)+'</h4><div class="ch"><i class="cc c'+c+'">'+T.code[c]+'</i> '+T.legend[c]+'</div><p>'+T.hand+' '+handText(f.kind,f.row)+' '+T.vs+' '+upName(u)+'. '+T.det[c]+' '+reasonFor(f.kind,f.row,u,c)+'</p>'+(dv?'<p>'+devText(dv)+'</p>':'')+'</div>';
+    d.innerHTML='<div class="coachbox"><h4>'+T[f.kind]+' · '+T.dealer+' '+upName(u)+'</h4><div class="ch"><i class="cc c'+c+'">'+T.code[c]+'</i> '+T.legend[c]+'</div><p>'+T.hand+' '+handText(f.kind,f.row)+' '+T.vs+' '+upName(u)+'. '+T.det[c]+' '+reasonFor(f.kind,f.row,u,c)+'</p>'+dvs.map(function(v){ return '<p><b>'+T.devT+'</b> '+T.verb[v.act]+' '+condText(v)+'.</p>'; }).join('')+'</div>';
     if(scroll) td.scrollIntoView({block:'center',behavior:'smooth'});
   }
-  // Practice
-  var pr={ok:0,tot:0,streak:0,cur:null};
+  // ---- Weak spots ----
+  function renderWeak(){
+    var W=BJ.weak.data(), box=root.querySelector('#c-weak'), cats=Object.keys(T.cats).filter(function(c){ return W.cat[c]&&W.cat[c].tot; });
+    var h='<h3>'+T.weakT+'</h3>';
+    if(!cats.length){ box.innerHTML=h+'<p class="note">'+T.weakNone+'</p>'; return; }
+    cats.sort(function(a,b){ return (W.cat[a].ok/W.cat[a].tot)-(W.cat[b].ok/W.cat[b].tot); });
+    h+='<div class="weak">'+cats.map(function(c){ var x=W.cat[c], p=Math.round(x.ok/x.tot*100), cls=p>=90?'good':p>=70?'mid':'bad';
+      return '<div class="wk"><span class="wl">'+T.cats[c]+'</span><div class="bt"><i class="'+cls+'" style="width:'+p+'%"></i></div><span class="bv">'+p+'% <small>('+x.tot+')</small></span></div>'; }).join('')+'</div>';
+    var cells=Object.keys(W.cells).filter(function(k){ return W.cells[k].miss>0&&findRow(k.split('-')[0]).row; }).sort(function(a,b){ var A=W.cells[a],B=W.cells[b]; return (B.miss/B.tot-A.miss/A.tot)||(B.miss-A.miss); }).slice(0,5);
+    if(cells.length){
+      h+='<p><b>'+T.weakCells+'</b></p><ul class="wcells">'+cells.map(function(k){ var x=W.cells[k], p=k.split('-'); return '<li><button class="linkish" data-k="'+p[0]+'" data-u="'+p[1]+'">'+cellLabel(k)+'</button> · '+F(T.weakMiss,{m:x.miss,t:x.tot})+'</li>'; }).join('')+'</ul>';
+      h+='<div class="row"><button class="btn primary" id="c-wprac">'+T.weakPractice+'</button><button class="btn" id="c-wreset">'+T.weakReset+'</button></div>';
+    } else h+='<div class="row"><button class="btn" id="c-wreset">'+T.weakReset+'</button></div>';
+    box.innerHTML=h;
+    box.querySelectorAll('.linkish').forEach(function(b){ b.addEventListener('click',function(){ select(b.dataset.k,+b.dataset.u,true); }); });
+    var wp=box.querySelector('#c-wprac'); if(wp) wp.addEventListener('click',function(){ pr.focus=true; pracNew(); root.querySelector('#c-prac').scrollIntoView({block:'start',behavior:'smooth'}); });
+    box.querySelector('#c-wreset').addEventListener('click',function(){ BJ.weak.reset(); pr.focus=false; renderWeak(); pracNew(); });
+  }
+  function pracActs(kind){ var a=['H','S','D']; if(kind==='pairs') a.push('P'); if(Rc().sur) a.push('R'); return a; }
+  function resolve(c){ if(c.charAt(0)==='R') return 'R'; if(c==='Ds') return 'D'; return c; }
+  // ---- Chart practice ----
+  var pr={ok:0,tot:0,streak:0,cur:null,focus:false};
   function pracNew(){
-    var kinds=['hard','hard','soft','pairs'], kind=kinds[Math.floor(Math.random()*kinds.length)];
-    var rows=ROWS[kind].filter(function(r){ return kind!=='hard'||(r.t>=9&&r.t<=16); });
-    var row=rows[Math.floor(Math.random()*rows.length)], u=UPS[Math.floor(Math.random()*UPS.length)];
+    var kind,row,u, W=BJ.weak.data();
+    var missed=Object.keys(W.cells).filter(function(k){ return W.cells[k].miss>0&&findRow(k.split('-')[0]).row; });
+    if(pr.focus&&missed.length&&Math.random()<0.8){
+      var tot=0; missed.forEach(function(k){ tot+=W.cells[k].miss; }); var r=Math.random()*tot, pick=missed[0];
+      for(var i=0;i<missed.length;i++){ r-=W.cells[missed[i]].miss; if(r<=0){ pick=missed[i]; break; } }
+      var p=pick.split('-'), f=findRow(p[0]); kind=f.kind; row=f.row; u=+p[1];
+    } else {
+      var kinds=['hard','hard','soft','pairs']; kind=kinds[Math.floor(Math.random()*kinds.length)];
+      var rows=ROWS[kind].filter(function(r){ return kind!=='hard'||(r.t>=9&&r.t<=16); });
+      row=rows[Math.floor(Math.random()*rows.length)]; u=UPS[Math.floor(Math.random()*UPS.length)];
+    }
     pr.cur={kind:kind,row:row,u:u};
-    var box=root.querySelector('#c-prac'), isPair=kind==='pairs';
-    box.innerHTML='<h3>'+T.pracT+'</h3><div class="stats"><div class="stat"><span>'+T.score+'</span><b>'+pr.ok+'/'+pr.tot+'</b></div><div class="stat"><span>'+T.streak+'</span><b>'+pr.streak+'</b></div></div>'+
+    var box=root.querySelector('#c-prac');
+    box.innerHTML='<h3>'+T.pracT+'</h3>'+(pr.focus?'<p class="note"><b>'+T.pracFocus+'</b> · <button class="linkish" id="c-pall">'+T.pracAll+'</button></p>':'')+
+      '<div class="stats"><div class="stat"><span>'+T.score+'</span><b>'+pr.ok+'/'+pr.tot+'</b></div><div class="stat"><span>'+T.streak+'</span><b>'+pr.streak+'</b></div></div>'+
       '<p class="pq">'+T.hand+' <b>'+handText(kind,row)+'</b> '+T.vs+' <b>'+upName(u)+'</b>. '+T.pracQ+'</p>'+
-      '<div class="row pbtns">'+['H','S','D'].concat(isPair?['P']:[]).map(function(a){ return '<button class="btn" data-a="'+a+'">'+T.act[a]+'</button>'; }).join('')+'</div><div class="feedback" id="c-fb"></div>';
+      '<div class="row pbtns">'+pracActs(kind).map(function(a){ return '<button class="btn" data-a="'+a+'">'+T.act[a]+'</button>'; }).join('')+'</div><div class="feedback" id="c-fb"></div>';
     box.querySelectorAll('.pbtns .btn').forEach(function(b){ b.addEventListener('click',function(){ pracAnswer(b.dataset.a); }); });
+    var pa=box.querySelector('#c-pall'); if(pa) pa.addEventListener('click',function(){ pr.focus=false; pracNew(); });
   }
   function pracAnswer(a){
-    var c=pr.cur, code=codeFor(c.kind,c.row,c.u), right=(code==='Ds'?'D':code), box=root.querySelector('#c-prac');
+    var c=pr.cur, code=codeFor(c.kind,c.row,c.u), right=resolve(code), box=root.querySelector('#c-prac');
     pr.tot++; var good=a===right; if(good){ pr.ok++; pr.streak++; } else pr.streak=0;
+    var cats=[c.kind==='pairs'?'pair':c.kind]; if(right==='D'||a==='D') cats.push('double'); if(right==='P'||a==='P') cats.push('split'); if(right==='R'||a==='R') cats.push('sur');
+    BJ.weak.record(cats,c.row.k+'-'+c.u,good); BJ.sound.play(good?'ok':'no');
     box.querySelectorAll('.pbtns .btn').forEach(function(b){ b.disabled=true; if(b.dataset.a===right) b.classList.add('rec'); });
     var fb=box.querySelector('#c-fb'); fb.className='feedback '+(good?'ok':'no');
     fb.innerHTML=(good?T.ok:T.no+' <b>'+T.legend[code]+'</b>.')+' '+reasonFor(c.kind,c.row,c.u,code);
     box.querySelector('.stats').innerHTML='<div class="stat"><span>'+T.score+'</span><b>'+pr.ok+'/'+pr.tot+'</b></div><div class="stat"><span>'+T.streak+'</span><b>'+pr.streak+'</b></div>';
     var nb=document.createElement('button'); nb.className='btn primary'; nb.textContent=T.next; nb.style.width='100%'; nb.addEventListener('click',pracNew); box.appendChild(nb);
-    select(c.row.k,c.u,false);
+    select(c.row.k,c.u,false); renderWeak();
+  }
+  // ---- Deviation flashcards ----
+  var dq={ok:0,tot:0,streak:0,cur:null};
+  function devNew(){
+    var list=BJ.devs(Rc()), dv=list[Math.floor(Math.random()*list.length)], type=Math.random()<0.5?'idx':'apply';
+    var box=root.querySelector('#c-dev'), h='<h3>'+T.devsT+'</h3><p class="note">'+T.devsIntro+'</p>'+
+      '<div class="stats"><div class="stat"><span>'+T.score+'</span><b>'+dq.ok+'/'+dq.tot+'</b></div><div class="stat"><span>'+T.streak+'</span><b>'+dq.streak+'</b></div></div>';
+    var opts, q, tc=null;
+    if(type==='idx'){
+      q=(dv.op==='ge'?T.devQ1:T.devQ2)+' <b>'+T.act[dv.act]+'</b>?';
+      var pool=[-3,-2,-1,0,1,2,3,4,5,6].filter(function(n){ return n!==dv.n; }).sort(function(a,b){ return Math.abs(a-dv.n)-Math.abs(b-dv.n)+(Math.random()-0.5); }).slice(0,3);
+      opts=pool.concat([dv.n]).sort(function(a,b){ return a-b; }).map(function(n){ return {v:String(n),l:sg(n)}; });
+    } else {
+      tc=dv.n+Math.floor(Math.random()*5)-2; if(tc===dv.n&&Math.random()<0.3) tc+=dv.op==='ge'?-1:1;
+      q=F(T.devQ3,{n:sg(tc)});
+      var b0=baseAct(dv); opts=[{v:b0,l:T.act[b0]},{v:dv.act,l:T.act[dv.act]}];
+      if(Math.random()<0.5) opts.reverse();
+    }
+    dq.cur={dv:dv,type:type,tc:tc};
+    h+='<p class="pq"><b>'+devLabel(dv)+'</b></p><p>'+q+'</p><div class="row dbtns">'+opts.map(function(o){ return '<button class="btn" data-v="'+o.v+'">'+o.l+'</button>'; }).join('')+'</div><div class="feedback" id="c-dfb"></div>';
+    h+='<details><summary>'+T.devAll+'</summary><ul class="mem">'+BJ.devs(Rc()).map(function(x){ return '<li>'+devRule(x)+'</li>'; }).join('')+'</ul></details>';
+    box.innerHTML=h;
+    box.querySelectorAll('.dbtns .btn').forEach(function(b){ b.addEventListener('click',function(){ devAnswer(b.dataset.v); }); });
+  }
+  function devAnswer(v){
+    var c=dq.cur, dv=c.dv, right, box=root.querySelector('#c-dev');
+    if(c.type==='idx') right=String(dv.n); else right=BJ.hits(dv,c.tc)?dv.act:baseAct(dv);
+    var good=v===right; dq.tot++; if(good){ dq.ok++; dq.streak++; } else dq.streak=0;
+    BJ.weak.record('dev',null,good); BJ.sound.play(good?'ok':'no');
+    box.querySelectorAll('.dbtns .btn').forEach(function(b){ b.disabled=true; if(b.dataset.v===right) b.classList.add('rec'); });
+    var fb=box.querySelector('#c-dfb'); fb.className='feedback '+(good?'ok':'no'); fb.innerHTML=(good?T.ok+' ':'')+devRule(dv);
+    box.querySelector('.stats').innerHTML='<div class="stat"><span>'+T.score+'</span><b>'+dq.ok+'/'+dq.tot+'</b></div><div class="stat"><span>'+T.streak+'</span><b>'+dq.streak+'</b></div>';
+    var nb=document.createElement('button'); nb.className='btn primary'; nb.textContent='Otra tarjeta'; nb.style.width='100%'; nb.addEventListener('click',devNew);
+    fb.insertAdjacentElement('afterend',nb); renderWeak();
   }
   // Called from the Play tab: open the chart on a given hand
   window.__openChart=function(m,k,u){
-    if(m&&m!==mode){ mode=m; render(); }
     var t=document.getElementById('t-chart'); if(t) t.click();
     setTimeout(function(){ select(k,u,true); },60);
   };
   window.__chartLabel=T.openChart;
+  window.addEventListener('bj-rules',function(){ if(root) render(); });
   root=document.getElementById('chart-root');
   if(root) render();
+  // refresh weak spots when the tab is opened
+  var tb=document.getElementById('t-chart'); if(tb) tb.addEventListener('click',function(){ if(root) renderWeak(); });
 })();
 </script>
 </body>

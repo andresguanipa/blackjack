@@ -10,7 +10,8 @@ Una app web bilingüe (English / Español) para aprender y practicar el sistema 
 - **Values / Valores:** card value drill.
 - **Count / Conteo:** running count drill, automatic or against the clock, with records and goals.
 - **True / Real:** true count conversion for 6-deck shoe and single deck.
-- **Play / Jugar:** a full blackjack table with a 6-deck shoe or single deck, up to 4 players, splits, doubles, insurance, teaching mode, a count check before each bet, shoe summaries and adjustable dealing speed.
+- **Chart / Tabla:** basic strategy chart that adapts to your table rules, practice drill, count-deviation flashcards, weak-spot stats and dealer bust odds.
+- **Play / Jugar:** a full blackjack table with configurable casino rules (1, 2, 6 or 8 decks, dealer hits or stands on soft 17, late surrender, doubling and double-after-split rules), up to 4 players, splits, doubles, insurance, teaching mode, focus mode, a count check before each bet, shoe summaries, adjustable dealing speed, optional sounds and vibration.
 
 ## Development · Desarrollo
 

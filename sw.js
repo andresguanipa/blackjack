@@ -1,5 +1,5 @@
 // Service worker: guarda la app para que funcione sin internet.
-const CACHE = 'hilo-v22';
+const CACHE = 'hilo-v24';
 const SHELL = [
   './',
   './index.html',
